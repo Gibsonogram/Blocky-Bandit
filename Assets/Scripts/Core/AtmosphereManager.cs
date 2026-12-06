@@ -18,6 +18,10 @@ public class AtmosphereManager : MonoBehaviour
             Destroy(staleParticleSystem);
 
         currentInstance = prefab != null ? Instantiate(prefab, this.transform) : null;
+
+        // The rain's splash is a Death sub-emitter, so it can land on the world's wall faces. The
+        // masker hides it there; it is a no-op for any atmosphere without a rainSplash system.
+        RainSplashMasker.Apply(currentInstance);
     } 
     
 
