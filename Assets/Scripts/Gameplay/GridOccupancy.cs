@@ -22,6 +22,12 @@ public static class GridOccupancy
     // not allocate a Collider2D array per tile.
     private static readonly List<Collider2D> hits = new();
 
+    // Bumped whenever a beam-blocking structure changes the committed board. Only an
+    // indestructible occupant is "solid" to a beam — a cannon, or a pushable steel crate —
+    // and MagicMine's arms and Cannon's lane memoise their tile sets, so they key their cache
+    // on this and rebuild the moment such a structure moves into or out of a beam.
+    public static int StructureVersion { get; private set; }
+
     public static void Clear()
     {
         committed.Clear();
@@ -38,6 +44,7 @@ public static class GridOccupancy
 
         committed[tile] = occupant;
         movers.Add(occupant);
+        if (occupant is IIndestructible) StructureVersion++;
     }
 
     // A move commits the destination immediately and frees the tile it left. Deliberately
@@ -49,6 +56,7 @@ public static class GridOccupancy
         Unregister(from, occupant);
         committed[to] = occupant;
         movers.Add(occupant);
+        if (occupant is IIndestructible) StructureVersion++;
     }
 
     // Identity-checked: a stale call (already destroyed, or from another actor that has
@@ -59,6 +67,7 @@ public static class GridOccupancy
         {
             committed.Remove(tile);
             movers.Remove(occupant);
+            if (occupant is IIndestructible) StructureVersion++;
         }
     }
 

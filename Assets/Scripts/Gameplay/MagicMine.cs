@@ -4,9 +4,10 @@ using UnityEngine;
 // MagicMine is a Mine whose blast is a cross instead of a ring.
 //
 // Detonation sweeps its entire row and column, so every actor that shares its horizontal
-// or vertical at the moment of the blast is destroyed, however far away it is. Walls and
-// crates do not shield the beam, matching the basic mine's no-line-of-sight ring; static
-// tiles and holes are unaffected and simply let it pass.
+// or vertical at the moment of the blast is destroyed, however far away it is. Walls end an
+// arm, and so does solid scenery (a cannon or a steel crate), which stops it just before its
+// tile; crates and other actors do not shield the beam, matching the basic mine's
+// no-line-of-sight ring, and static tiles and holes simply let it pass.
 //
 // Everything else is inherited unchanged, so the ruleset is identical to the basic mine:
 //   - it arms when its 8-neighbour ring changes, or when it is pushed;
@@ -34,10 +35,12 @@ public class MagicMine : Mine
     [Tooltip("Beam-shaped detonation prefab. Falls back to the plain burst when unset.")]
     [SerializeField] private GameObject beamEffectPrefab;
 
-    // See BeamTiles(): invalidated by moving (pushed) or by a beamLength change.
+    // See BeamTiles(): invalidated by moving (pushed), a beamLength change, or a change to the
+    // board's beam-blocking structure (a steel crate pushed into or out of an arm).
     private HashSet<Vector2Int> cachedBeam;
     private Vector2Int cachedBeamOrigin;
     private int cachedBeamLength = -1;
+    private int cachedBeamStructure = -1;
 
     // The arming transition is the moment the lethal footprint changes from ring to cross, but
     // no repaint is needed here: TurnManager refreshes the overlay at the end of the same turn
@@ -79,14 +82,16 @@ public class MagicMine : Mine
             boom.Show(GridPosition, BeamTiles());
     }
 
-    // Row and column through this mine, clipped by walls. Memoised because the result is a
-    // pure function of the mine's tile and beamLength (collision tiles never change at
-    // runtime), and it is read twice per detonation plus on every vision refresh. Without
-    // the cache each armed mine re-walked 240 tiles and allocated a fresh set every turn.
-    // Callers must treat the returned set as read-only.
+    // Row and column through this mine, clipped by walls and solid scenery. Memoised because
+    // it is read twice per detonation plus on every vision refresh, and re-walking 240 tiles
+    // with a fresh allocation each turn was steady churn. The cache is keyed on the mine's
+    // tile, its beamLength and the board's structure version, so it survives an unchanged
+    // board and rebuilds the moment a beam-blocking structure (a steel crate) is pushed into
+    // or out of an arm. Callers must treat the returned set as read-only.
     private HashSet<Vector2Int> BeamTiles()
     {
-        if (cachedBeam != null && cachedBeamOrigin == GridPosition && cachedBeamLength == beamLength)
+        if (cachedBeam != null && cachedBeamOrigin == GridPosition && cachedBeamLength == beamLength
+            && cachedBeamStructure == GridOccupancy.StructureVersion)
             return cachedBeam;
 
         var tiles = new HashSet<Vector2Int>();
@@ -100,6 +105,7 @@ public class MagicMine : Mine
         cachedBeam = tiles;
         cachedBeamOrigin = origin;
         cachedBeamLength = beamLength;
+        cachedBeamStructure = GridOccupancy.StructureVersion;
         return cachedBeam;
     }
 
@@ -111,6 +117,12 @@ public class MagicMine : Mine
             // Same wall test the movement and vision systems use, so the beam agrees with
             // what can actually be walked through.
             if (GridUtils.IsCollisionTile(scan))
+                return;
+
+            // Solid scenery (a cannon or a steel crate) stops the arm just before its tile,
+            // the same rule Cannon's lane uses: the beam never extends past it in that
+            // cardinal direction. Crates and ordinary actors are transparent to it.
+            if (GridOccupancy.TryGet(scan, out Component occupant) && occupant is IIndestructible)
                 return;
 
             tiles.Add(scan);

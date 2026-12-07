@@ -18,7 +18,8 @@ public class Crate : MonoBehaviour, IGridActor, IPushable
 
     public bool OnPlayerMoveInto(Vector2Int direction) => TryPush(direction);
 
-    public void OnDefeat()
+    // Virtual so an indestructible variant (SteelCrate) can refuse a defeat outright.
+    public virtual void OnDefeat()
     {
         // Freed now rather than at the deferred Destroy(): this turn's later reads (the
         // enemy cone/hash scans) must not see a destroyed crate still holding its tile.

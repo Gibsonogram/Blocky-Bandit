@@ -103,8 +103,10 @@ public class Cannon : MonoBehaviour, ITurnActor, IVisionSource, IIndestructible
     // Authored facing, snapped to a quarter turn in Awake and cached for the cannon's life.
     private Vector2Int facingDirection;
     private Quaternion facingRotation = Quaternion.identity;
-    // Built once: the cannon never moves and collision tiles are static at runtime.
+    // Memoised lane: rebuilt only if the board's beam-blocking structure changes (a steel
+    // crate pushed into or out of the lane). The cannon itself never moves.
     private HashSet<Vector2Int> lane;
+    private int laneStructure = -1;
     private int turnsSinceShot;
 
     public Vector2Int GridPosition => gridPosition;
@@ -292,7 +294,8 @@ public class Cannon : MonoBehaviour, ITurnActor, IVisionSource, IIndestructible
         foreach (Vector2Int tile in tiles)
         {
             IGridActor actor = GridOccupancy.QueryActorTile(tile, out _);
-            if (actor == null || actor is ITurnActor || actor is FinishTile || actor is Collectable)
+            // Fixed scenery (the cannon, a steel crate) is swept by the beam but survives it.
+            if (actor == null || actor is ITurnActor || actor is IIndestructible || actor is FinishTile || actor is Collectable)
                 continue;
 
             if (actor is Crate crate)
@@ -315,11 +318,13 @@ public class Cannon : MonoBehaviour, ITurnActor, IVisionSource, IIndestructible
     }
 
     // One tile wide, straight down the facing lane, stopping at the first collision tile or
-    // another cannon. It never changes at runtime, so it is built once and shared by the
-    // vision pass and every shot. Callers must treat the returned set as read-only.
+    // any solid scenery (another cannon, a steel crate). Memoised because it is shared by the
+    // vision pass and every shot; it rebuilds only when the board's beam-blocking structure
+    // changes, which is the one way a lane can grow or shrink at runtime. Callers must treat
+    // the returned set as read-only.
     private HashSet<Vector2Int> LaneTiles()
     {
-        if (lane != null) return lane;
+        if (lane != null && laneStructure == GridOccupancy.StructureVersion) return lane;
 
         lane = new HashSet<Vector2Int>();
         Vector2Int direction = facingDirection;
@@ -338,6 +343,7 @@ public class Cannon : MonoBehaviour, ITurnActor, IVisionSource, IIndestructible
 
             lane.Add(scan);
         }
+        laneStructure = GridOccupancy.StructureVersion;
         return lane;
     }
 }
