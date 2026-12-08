@@ -1,6 +1,8 @@
-// The rain splash sprite shader: identical to URP's 2D Sprite-Lit-Default (so the splash keeps
-// its 2D lighting, tint and alpha blend exactly as before) plus one addition - a stencil test
-// that skips any pixel Custom/RainSplashCullMask has stamped with stencil bit 6.
+// The rain splash sprite shader: URP's 2D Sprite-Unlit-Default (so the splash always draws at its
+// own particle colour instead of being multiplied by the 2D lighting of whatever sorting layer it
+// is on - a lit sprite on a sorting layer that no Light2D targets comes out black) plus one
+// addition: a stencil test that skips any pixel Custom/RainSplashCullMask has stamped with
+// stencil bit 6.
 //
 // RainSplashMasker swaps the rainSplash renderer onto a material using this shader at runtime, so
 // the splash draws everywhere except the tiles it flagged as "vertical space", and no scene or
@@ -9,9 +11,7 @@ Shader "Custom/RainSplash"
 {
     Properties
     {
-        _MainTex("Diffuse", 2D) = "white" {}
-        _MaskTex("Mask", 2D) = "white" {}
-        _NormalMap("Normal Map", 2D) = "bump" {}
+        _MainTex("Sprite Texture", 2D) = "white" {}
         [MaterialToggle] _ZWrite("ZWrite", Float) = 0
 
         // Legacy properties. They're here so that materials using this shader can gracefully fallback to the legacy sprite shader.
@@ -34,70 +34,6 @@ Shader "Custom/RainSplash"
             Tags { "LightMode" = "Universal2D" }
 
             // Bit 6 is the rain-splash cull mask. Keep the two shaders' stencil refs in sync.
-            Stencil
-            {
-                Ref 64
-                ReadMask 64
-                Comp NotEqual
-                Pass Keep
-            }
-
-            HLSLPROGRAM
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Core2D.hlsl"
-
-            #pragma vertex LitVertex
-            #pragma fragment LitFragment
-
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/ShapeLightShared.hlsl"
-
-            // GPU Instancing
-            #pragma multi_compile_instancing
-            #pragma multi_compile _ DEBUG_DISPLAY
-            #pragma multi_compile _ SKINNED_SPRITE
-
-            struct Attributes
-            {
-                COMMON_2D_INPUTS
-                half4 color        : COLOR;
-                UNITY_SKINNED_VERTEX_INPUTS
-            };
-
-            struct Varyings
-            {
-                COMMON_2D_LIT_OUTPUTS
-                half4 color        : COLOR;
-            };
-
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Lit2DCommon.hlsl"
-
-            // NOTE: Do not ifdef the properties here as SRP batcher can not handle different layouts.
-            CBUFFER_START(UnityPerMaterial)
-                half4 _Color;
-            CBUFFER_END
-
-            Varyings LitVertex(Attributes input)
-            {
-                UNITY_SKINNED_VERTEX_COMPUTE(input);
-                SetUpSpriteInstanceProperties();
-                input.positionOS = UnityFlipSprite(input.positionOS, unity_SpriteProps.xy);
-
-                Varyings o = CommonLitVertex(input);
-                o.color = input.color * _Color * unity_SpriteColor;
-
-                return o;
-            }
-
-            half4 LitFragment(Varyings input) : SV_Target
-            {
-                return CommonLitFragment(input, input.color);
-            }
-            ENDHLSL
-        }
-
-        Pass
-        {
-            Tags { "LightMode" = "UniversalForward" "Queue"="Transparent" "RenderType"="Transparent"}
-
             Stencil
             {
                 Ref 64
